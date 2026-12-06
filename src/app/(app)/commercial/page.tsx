@@ -44,12 +44,29 @@ const PRIORITY_TONE: Record<
   "muted" | "neutral" | "warning" | "danger"
 > = { LOW: "muted", MEDIUM: "neutral", HIGH: "warning", URGENT: "danger" };
 
-export default async function CommercialPage() {
+export default async function CommercialPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ q?: string }>;
+}) {
   const user = await requireUser();
   const now = zonedNow();
+  const params = (await searchParams) ?? {};
+  const q = (params.q ?? "").trim();
 
   const [leads, clients, activityCount] = await Promise.all([
     prisma.lead.findMany({
+      where: q
+        ? {
+            OR: [
+              { name: { contains: q, mode: "insensitive" } },
+              { contactName: { contains: q, mode: "insensitive" } },
+              { company: { contains: q, mode: "insensitive" } },
+              { address: { contains: q, mode: "insensitive" } },
+              { area: { contains: q, mode: "insensitive" } },
+            ],
+          }
+        : undefined,
       orderBy: { updatedAt: "desc" },
       include: { marketingActivity: { select: { name: true } } },
     }),
@@ -155,7 +172,30 @@ export default async function CommercialPage() {
                       New lead
                     </Link>
                   }
-                />
+       />
+       <form
+         method="get"
+         className="mt-4 flex flex-wrap items-center gap-2"
+       >
+         <input
+           type="search"
+           name="q"
+           defaultValue={q}
+           placeholder="Search by name, address, clinic name..."
+           className="h-10 flex-1 min-w-[12rem] rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-700 placeholder:text-slate-400 focus:border-brand-400 focus:outline-none focus:ring-1 focus:ring-brand-400"
+         />
+         <button
+           type="submit"
+           className={buttonClasses("primary", "sm")}
+         >
+           Search
+         </button>
+         {q ? (
+           <Link href="/commercial" className={buttonClasses("ghost", "sm")}>
+             Clear
+           </Link>
+         ) : null}
+       </form>
               </div>
             ) : (
               <div className="overflow-x-auto">
