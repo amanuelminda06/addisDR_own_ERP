@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { addDays, endOfMonth } from "./datetime";
 import { toNumber } from "./utils";
 
@@ -417,4 +418,137 @@ export function summarizeCommercialWindow(
     pipelineValue: pipelineValue(leads),
     weightedPipeline: weightedPipeline(leads),
   };
+}
+
+// ---------------------------------------------------------------------------
+// Lead list filtering
+// ---------------------------------------------------------------------------
+
+export type LeadFilters = {
+  q?: string | null;
+  status?: LeadStatusValue | "";
+  priority?: LeadPriorityValue | "";
+  category?: string | null;
+  source?: string | null;
+  area?: string | null;
+  minEstimatedValue?: string | number | null;
+  maxEstimatedValue?: string | number | null;
+  createdFrom?: string | null;
+  createdTo?: string | null;
+  expectedCloseFrom?: string | null;
+  expectedCloseTo?: string | null;
+  nextFollowUpFrom?: string | null;
+  nextFollowUpTo?: string | null;
+};
+
+function present(value: unknown): boolean {
+  return value !== undefined && value !== null && value !== "";
+}
+
+function parseMoney(value: unknown): number | null {
+  if (!present(value)) return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+function parseDate(value: unknown): Date | null {
+  if (!present(value)) return null;
+  const d = new Date(String(value));
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/** Build a Prisma `where` clause from lead list filter parameters. */
+export function buildLeadWhere(filters: LeadFilters): Prisma.LeadWhereInput {
+  const {
+    q,
+    status,
+    priority,
+    category,
+    source,
+    area,
+    minEstimatedValue,
+    maxEstimatedValue,
+    createdFrom,
+    createdTo,
+    expectedCloseFrom,
+    expectedCloseTo,
+    nextFollowUpFrom,
+    nextFollowUpTo,
+  } = filters;
+
+  const conditions: Prisma.LeadWhereInput[] = [];
+
+  if (present(q)) {
+    const search = String(q).trim();
+    if (search) {
+      conditions.push({
+        OR: [
+          { name: { contains: search, mode: "insensitive" } },
+          { contactName: { contains: search, mode: "insensitive" } },
+          { company: { contains: search, mode: "insensitive" } },
+          { email: { contains: search, mode: "insensitive" } },
+          { phone: { contains: search, mode: "insensitive" } },
+          { address: { contains: search, mode: "insensitive" } },
+          { area: { contains: search, mode: "insensitive" } },
+          { category: { contains: search, mode: "insensitive" } },
+          { source: { contains: search, mode: "insensitive" } },
+        ],
+      });
+    }
+  }
+
+  if (present(status)) conditions.push({ status: status as LeadStatusValue });
+  if (present(priority)) conditions.push({ priority: priority as LeadPriorityValue });
+  if (present(category)) {
+    conditions.push({ category: { contains: String(category), mode: "insensitive" } });
+  }
+  if (present(source)) {
+    conditions.push({ source: { contains: String(source), mode: "insensitive" } });
+  }
+  if (present(area)) {
+    conditions.push({ area: { contains: String(area), mode: "insensitive" } });
+  }
+
+  const minValue = parseMoney(minEstimatedValue);
+  const maxValue = parseMoney(maxEstimatedValue);
+  if (present(minValue) || present(maxValue)) {
+    conditions.push({
+      estimatedValue: {
+        ...(minValue !== null ? { gte: minValue } : {}),
+        ...(maxValue !== null ? { lte: maxValue } : {}),
+      },
+    });
+  }
+
+  const range = (from: unknown, to: unknown) => {
+    const f = parseDate(from);
+    const t = parseDate(to);
+    if (!f && !t) return undefined;
+    return {
+      ...(f ? { gte: f } : {}),
+      ...(t ? { lte: t } : {}),
+    };
+  };
+
+  const createdRange = range(createdFrom, createdTo);
+  if (createdRange) conditions.push({ createdAt: createdRange });
+  const expectedCloseRange = range(expectedCloseFrom, expectedCloseTo);
+  if (expectedCloseRange) conditions.push({ expectedCloseAt: expectedCloseRange });
+  const nextFollowUpRange = range(nextFollowUpFrom, nextFollowUpTo);
+  if (nextFollowUpRange) conditions.push({ nextFollowUpAt: nextFollowUpRange });
+
+  return conditions.length ? { AND: conditions } : {};
+}
+
+/** Count how many filters are currently active. */
+export function activeFilterCount(filters: LeadFilters): number {
+  let count = 0;
+  for (const [key, value] of Object.entries(filters)) {
+    if (key === "q") {
+      if (present(value)) count += 1;
+    } else if (present(value)) {
+      count += 1;
+    }
+  }
+  return count;
 }

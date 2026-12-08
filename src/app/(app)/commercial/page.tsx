@@ -8,9 +8,13 @@ import { LEAD_PRIORITY_LABELS, LEAD_STATUS_LABELS } from "@/lib/labels";
 import {
   isLeadStale,
   summarizePipeline,
+  buildLeadWhere,
+  activeFilterCount,
   type LeadStatusValue,
   type LeadPriorityValue,
+  type LeadFilters,
 } from "@/lib/commercial";
+import { LEAD_STATUSES, LEAD_PRIORITIES } from "@/lib/validation";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StatCard } from "@/components/ui/StatCard";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
@@ -47,26 +51,52 @@ const PRIORITY_TONE: Record<
 export default async function CommercialPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ q?: string }>;
+  searchParams?: Promise<
+    Record<string, string | string[] | undefined>
+  >;
 }) {
   const user = await requireUser();
   const now = zonedNow();
   const params = (await searchParams) ?? {};
-  const q = (params.q ?? "").trim();
+
+  const filters: LeadFilters = {
+    q: params.q ? String(params.q) : undefined,
+    status: (params.status
+      ? String(params.status)
+      : undefined) as LeadStatusValue | "" | undefined,
+    priority: (params.priority
+      ? String(params.priority)
+      : undefined) as LeadPriorityValue | "" | undefined,
+    category: params.category ? String(params.category) : undefined,
+    source: params.source ? String(params.source) : undefined,
+    area: params.area ? String(params.area) : undefined,
+    minEstimatedValue: params.minEstimatedValue
+      ? String(params.minEstimatedValue)
+      : undefined,
+    maxEstimatedValue: params.maxEstimatedValue
+      ? String(params.maxEstimatedValue)
+      : undefined,
+    createdFrom: params.createdFrom ? String(params.createdFrom) : undefined,
+    createdTo: params.createdTo ? String(params.createdTo) : undefined,
+    expectedCloseFrom: params.expectedCloseFrom
+      ? String(params.expectedCloseFrom)
+      : undefined,
+    expectedCloseTo: params.expectedCloseTo
+      ? String(params.expectedCloseTo)
+      : undefined,
+    nextFollowUpFrom: params.nextFollowUpFrom
+      ? String(params.nextFollowUpFrom)
+      : undefined,
+    nextFollowUpTo: params.nextFollowUpTo
+      ? String(params.nextFollowUpTo)
+      : undefined,
+  };
+
+  const where = buildLeadWhere(filters);
 
   const [leads, clients, activityCount] = await Promise.all([
     prisma.lead.findMany({
-      where: q
-        ? {
-            OR: [
-              { name: { contains: q, mode: "insensitive" } },
-              { contactName: { contains: q, mode: "insensitive" } },
-              { company: { contains: q, mode: "insensitive" } },
-              { address: { contains: q, mode: "insensitive" } },
-              { area: { contains: q, mode: "insensitive" } },
-            ],
-          }
-        : undefined,
+      where,
       orderBy: { updatedAt: "desc" },
       include: { marketingActivity: { select: { name: true } } },
     }),
@@ -158,44 +188,185 @@ export default async function CommercialPage({
             subtitle={`${summary.total} total · ${summary.won} won · ${summary.lost} lost`}
           />
           <CardBody className="p-0 sm:p-0">
+            <form
+              method="get"
+              className="mt-4 grid gap-3 sm:grid-cols-4 lg:grid-cols-6 items-end"
+            >
+              <div className="sm:col-span-2 lg:col-span-3">
+                <label className="block text-xs text-slate-500 mb-1">Search</label>
+                <input
+                  type="search"
+                  name="q"
+                  defaultValue={filters.q ?? ""}
+                  placeholder="Name, company, contact, email, phone…"
+                  className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-700 placeholder:text-slate-400 focus:border-brand-400 focus:outline-none focus:ring-1 focus:ring-brand-400"
+                />
+              </div>
+              <div className="sm:col-span-1 lg:col-span-1">
+                <label className="block text-xs text-slate-500 mb-1">Stage</label>
+                <select
+                  name="status"
+                  defaultValue={filters.status ?? ""}
+                  className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-700 focus:border-brand-400 focus:outline-none focus:ring-1 focus:ring-brand-400"
+                >
+                  <option value="">Any stage</option>
+                  {LEAD_STATUSES.map((s) => (
+                    <option key={s} value={s}>
+                      {LEAD_STATUS_LABELS[s]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="sm:col-span-1 lg:col-span-1">
+                <label className="block text-xs text-slate-500 mb-1">Priority</label>
+                <select
+                  name="priority"
+                  defaultValue={filters.priority ?? ""}
+                  className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-700 focus:border-brand-400 focus:outline-none focus:ring-1 focus:ring-brand-400"
+                >
+                  <option value="">Any priority</option>
+                  {LEAD_PRIORITIES.map((p) => (
+                    <option key={p} value={p}>
+                      {LEAD_PRIORITY_LABELS[p]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="sm:col-span-1 lg:col-span-1">
+                <label className="block text-xs text-slate-500 mb-1">
+                  Category
+                </label>
+                <input
+                  name="category"
+                  defaultValue={filters.category ?? ""}
+                  placeholder="Category / industry"
+                  className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-700 placeholder:text-slate-400 focus:border-brand-400 focus:outline-none focus:ring-1 focus:ring-brand-400"
+                />
+              </div>
+              <div className="sm:col-span-1 lg:col-span-1">
+                <label className="block text-xs text-slate-500 mb-1">Source</label>
+                <input
+                  name="source"
+                  defaultValue={filters.source ?? ""}
+                  placeholder="Lead source"
+                  className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-700 placeholder:text-slate-400 focus:border-brand-400 focus:outline-none focus:ring-1 focus:ring-brand-400"
+                />
+              </div>
+              <div className="sm:col-span-1 lg:col-span-1">
+                <label className="block text-xs text-slate-500 mb-1">Area</label>
+                <input
+                  name="area"
+                  defaultValue={filters.area ?? ""}
+                  placeholder="Area / location"
+                  className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-700 placeholder:text-slate-400 focus:border-brand-400 focus:outline-none focus:ring-1 focus:ring-brand-400"
+                />
+              </div>
+              <div className="sm:col-span-1 lg:col-span-1">
+                <label className="block text-xs text-slate-500 mb-1">
+                  Min value (ETB)
+                </label>
+                <input
+                  name="minEstimatedValue"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  defaultValue={filters.minEstimatedValue ?? ""}
+                  className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-700 focus:border-brand-400 focus:outline-none focus:ring-1 focus:ring-brand-400"
+                />
+              </div>
+              <div className="sm:col-span-1 lg:col-span-1">
+                <label className="block text-xs text-slate-500 mb-1">
+                  Max value (ETB)
+                </label>
+                <input
+                  name="maxEstimatedValue"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  defaultValue={filters.maxEstimatedValue ?? ""}
+                  className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-700 placeholder:text-slate-400 focus:border-brand-400 focus:outline-none focus:ring-1 focus:ring-brand-400"
+                />
+              </div>
+              <div className="sm:col-span-1 lg:col-span-1">
+                <label className="block text-xs text-slate-500 mb-1">
+                  Created from
+                </label>
+                <input
+                  name="createdFrom"
+                  type="date"
+                  defaultValue={filters.createdFrom ?? ""}
+                  className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-700 focus:border-brand-400 focus:outline-none focus:ring-1 focus:ring-brand-400"
+                />
+              </div>
+              <div className="sm:col-span-1 lg:col-span-1">
+                <label className="block text-xs text-slate-500 mb-1">Created to</label>
+                <input
+                  name="createdTo"
+                  type="date"
+                  defaultValue={filters.createdTo ?? ""}
+                  className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-700 focus:border-brand-400 focus:outline-none focus:ring-1 focus:ring-brand-400"
+                />
+              </div>
+              <div className="sm:col-span-1 lg:col-span-1">
+                <label className="block text-xs text-slate-500 mb-1">
+                  Expected close from
+                </label>
+                <input
+                  name="expectedCloseFrom"
+                  type="date"
+                  defaultValue={filters.expectedCloseFrom ?? ""}
+                  className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-700 focus:border-brand-400 focus:outline-none focus:ring-1 focus:ring-brand-400"
+                />
+              </div>
+              <div className="sm:col-span-1 lg:col-span-1">
+                <label className="block text-xs text-slate-500 mb-1">
+                  Expected close to
+                </label>
+                <input
+                  name="expectedCloseTo"
+                  type="date"
+                  defaultValue={filters.expectedCloseTo ?? ""}
+                  className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-700 focus:border-brand-400 focus:outline-none focus:ring-1 focus:ring-brand-400"
+                />
+              </div>
+              <div className="col-span-full sm:col-span-2 lg:col-span-3 flex items-end gap-2">
+                <button type="submit" className={buttonClasses("primary", "sm")}>
+                  Apply filters
+                </button>
+                {activeFilterCount(filters) > 0 ? (
+                  <Link
+                    href="/commercial"
+                    className={buttonClasses("ghost", "sm")}
+                  >
+                    Clear filters
+                  </Link>
+                ) : null}
+              </div>
+            </form>
             {leads.length === 0 ? (
-              <div className="p-4 sm:p-5">
+              <div className="mt-4 p-4 sm:p-5">
                 <EmptyState
                   icon={<Icon name="Users" className="h-6 w-6" />}
-                  title="No leads yet"
-                  description="Capture your first lead to start building the pipeline."
+                  title="No leads match your filters"
+                  description="Try adjusting your search or filters."
                   action={
                     <Link
-                      href="/commercial/leads/new"
-                      className={buttonClasses("primary", "sm")}
+                      href="/commercial"
+                      className={buttonClasses("ghost", "sm")}
                     >
-                      New lead
+                      Clear filters
                     </Link>
                   }
-       />
-       <form
-         method="get"
-         className="mt-4 flex flex-wrap items-center gap-2"
-       >
-         <input
-           type="search"
-           name="q"
-           defaultValue={q}
-           placeholder="Search by name, address, clinic name..."
-           className="h-10 flex-1 min-w-[12rem] rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-700 placeholder:text-slate-400 focus:border-brand-400 focus:outline-none focus:ring-1 focus:ring-brand-400"
-         />
-         <button
-           type="submit"
-           className={buttonClasses("primary", "sm")}
-         >
-           Search
-         </button>
-         {q ? (
-           <Link href="/commercial" className={buttonClasses("ghost", "sm")}>
-             Clear
-           </Link>
-         ) : null}
-       </form>
+                />
+                {activeFilterCount(filters) === 0 ? (
+                  <Link
+                    href="/commercial/leads/new"
+                    className={buttonClasses("primary", "sm", "mt-3")}
+                  >
+                    <Icon name="Plus" className="h-4 w-4 mr-2" />
+                    New lead
+                  </Link>
+                ) : null}
               </div>
             ) : (
               <div className="overflow-x-auto">
