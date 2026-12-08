@@ -17,7 +17,17 @@ export function AppShell({
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const [openSections, setOpenSections] = useState<Set<string>>(new Set());
   const pathname = usePathname();
+
+  const toggleSection = (title: string) => {
+    setOpenSections((prev) => {
+      const next = new Set(prev);
+      if (next.has(title)) next.delete(title);
+      else next.add(title);
+      return next;
+    });
+  };
 
   const initials = user.name
     .split(" ")
@@ -75,36 +85,51 @@ export function AppShell({
         </div>
 
         <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-4">
-          {NAV_SECTIONS.map((section) => (
-            <div key={section.title}>
-              <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                {section.title}
-              </p>
-              <ul className="space-y-0.5">
-                {section.items.map((item) => {
-                  const active =
-                    pathname === item.href ||
-                    (!item.exact && pathname.startsWith(`${item.href}/`));
-                  return (
-                    <li key={item.href}>
-                      <Link
-                        href={item.href}
-                        onClick={() => setOpen(false)}
-                        className={cn(
-                          "sidebar-link",
-                          active && "sidebar-link-active",
-                        )}
-                        aria-current={active ? "page" : undefined}
-                      >
-                        <Icon name={item.icon} className="h-4 w-4 shrink-0" />
-                        <span className="truncate">{item.label}</span>
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ))}
+          {NAV_SECTIONS.map((section) => {
+            const isOpen = openSections.has(section.title);
+            return (
+              <div key={section.title} className="border-b border-slate-100/60 last:border-0">
+                <button
+                  onClick={() => toggleSection(section.title)}
+                  aria-expanded={isOpen}
+                  className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left bg-transparent border-none outline-none cursor-pointer"
+                >
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    {section.title}
+                  </span>
+                  <Icon
+                    name={isOpen ? "ChevronDown" : "ChevronRight"}
+                    className="h-4 w-4 shrink-0 text-slate-400 transition-transform duration-200"
+                  />
+                </button>
+                {isOpen ? (
+                  <ul className="space-y-0.5 px-2">
+                    {section.items.map((item) => {
+                      const active =
+                        pathname === item.href ||
+                        (!item.exact && pathname.startsWith(`${item.href}/`));
+                      return (
+                        <li key={item.href}>
+                          <Link
+                            href={item.href}
+                            onClick={() => setOpen(false)}
+                            className={cn(
+                              "sidebar-link",
+                              active && "sidebar-link-active",
+                            )}
+                            aria-current={active ? "page" : undefined}
+                          >
+                            <Icon name={item.icon} className="h-4 w-4 shrink-0" />
+                            <span className="truncate">{item.label}</span>
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : null}
+              </div>
+            );
+          })}
         </nav>
 
         <div className="border-t border-slate-200 p-3">
