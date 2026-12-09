@@ -24,6 +24,8 @@ import type {
   AuditAction,
   MarketingStatus,
   MarketingChannel,
+  SaleStatus,
+  SaleLineStatus,
 } from "@prisma/client";
 
 export const LEAD_STATUS_LABELS: Record<LeadStatus, string> = {
@@ -227,6 +229,17 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   CREATE: "Created",
   UPDATE: "Updated",
   DELETE: "Deleted",
+};
+
+export const SALE_STATUS_LABELS: Record<SaleStatus, string> = {
+  CONFIRMED: "Confirmed",
+  VOIDED: "Voided",
+};
+
+export const SALE_LINE_STATUS_LABELS: Record<SaleLineStatus, string> = {
+  UNPAID: "Unpaid",
+  PARTIAL: "Partially paid",
+  PAID: "Paid",
 };
 
 export function allowanceStatusLabel(

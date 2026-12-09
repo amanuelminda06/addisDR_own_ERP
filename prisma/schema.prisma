@@ -21,6 +21,7 @@ model User {
   email                      String   @unique
   passwordHash               String
   name                       String
+  saleSettlements            SaleSettlement[]
   timezone                   String   @default("Africa/Addis_Ababa")
   currency                   String   @default("ETB")
   monthlyAllowance           Decimal  @default(30000) @db.Decimal(14, 2)
@@ -206,6 +207,7 @@ model Client {
   projects       Project[]
   interactions   Interaction[]
   financeEntries FinanceEntry[]
+  sales          Sale[]
 
   @@index([name])
 }
@@ -716,6 +718,89 @@ model AuditLog {
 
   @@index([entityType, entityId])
   @@index([createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Sales
+// ---------------------------------------------------------------------------
+
+enum SaleStatus {
+  CONFIRMED
+  VOIDED
+}
+
+enum SaleLineStatus {
+  UNPAID
+  PARTIAL
+  PAID
+}
+
+/**
+ * A recorded sale. Once confirmed it is locked: only settlements (against
+ * unpaid lines) and voids can change it.
+ */
+model Sale {
+  id        String      @id @default(cuid())
+  clientId  String?
+  client    Client?     @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  status    SaleStatus  @default(CONFIRMED)
+  total     Decimal     @db.Decimal(14, 2) @default(0)
+  notes     String?
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  lines SaleLine[]
+
+  @@index([clientId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+/**
+ * A single line on a sale. Paid in full by default; amountReceived tracks
+ * the partial payment taken at registration time plus later settlements.
+ * balance = total - amountReceived.
+ */
+model SaleLine {
+  id            String         @id @default(cuid())
+  saleId        String
+  sale          Sale           @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  item          String
+  quantity      Int            @default(1)
+  unitPrice     Decimal        @db.Decimal(14, 2)
+  total         Decimal        @db.Decimal(14, 2)
+  amountReceived Decimal       @default(0) @db.Decimal(14, 2)
+  balance       Decimal        @db.Decimal(14, 2)
+  status        SaleLineStatus @default(PAID)
+  settledAt     DateTime?
+  notes         String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  settlements SaleSettlement[]
+
+  @@index([saleId])
+  @@index([status])
+}
+
+/**
+ * A payment received against an unpaid sale line, including the initial
+ * partial payment taken at registration time. Each settlement carries the
+ * date, amount and user who recorded it.
+ */
+model SaleSettlement {
+  id         String   @id @default(cuid())
+  saleLineId String
+  saleLine   SaleLine @relation(fields: [saleLineId], references: [id], onDelete: Cascade)
+  amount     Decimal  @db.Decimal(14, 2)
+  settledAt  DateTime
+  userId     String
+  user       User     @relation(fields: [userId], references: [id])
+  notes      String?
+  createdAt  DateTime @default(now())
+
+  @@index([saleLineId])
+  @@index([settledAt])
 }
 
 // ---------------------------------------------------------------------------

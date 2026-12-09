@@ -48,6 +48,18 @@ export const NAV_SECTIONS: NavSection[] = [
     ],
   },
   {
+    title: "Sales",
+    items: [
+      {
+        href: "/sales",
+        label: "Sales",
+        icon: "Receipt",
+        description: "Record sales and settle outstanding balances",
+        exact: true,
+      },
+    ],
+  },
+  {
     title: "Finance",
     items: [
       {

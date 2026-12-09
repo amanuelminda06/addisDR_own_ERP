@@ -501,6 +501,68 @@ export const businessInvestmentExpenseSchema = z.object({
 });
 
 // ---------------------------------------------------------------------------
+// Sales
+// ---------------------------------------------------------------------------
+
+export const SALE_STATUSES = ["CONFIRMED", "VOIDED"] as const;
+export const SALE_LINE_STATUSES = ["UNPAID", "PARTIAL", "PAID"] as const;
+
+export const saleLineInputSchema = z
+  .object({
+    item: z.string().trim().min(1, "Item is required").max(160),
+    quantity: z
+      .union([z.coerce.number().int("Use whole units").min(1).max(10000), z.literal("")])
+      .optional()
+      .default(1),
+    unitPrice: nonNegativeMoney,
+    notFullyPaid: z.coerce.boolean().optional().default(false),
+    amountReceived: z.union([z.literal(""), nonNegativeMoney]).optional().default(""),
+    notes: optionalText(400),
+  })
+  .superRefine((data, ctx) => {
+    const quantity = typeof data.quantity === "number" ? data.quantity : 1;
+    const lineTotal = data.unitPrice * quantity;
+    if (data.notFullyPaid) {
+      const received =
+        data.amountReceived === "" || data.amountReceived === undefined
+          ? 0
+          : data.amountReceived;
+      if (!(received > 0)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["amountReceived"],
+          message: "Enter the amount received now",
+        });
+      }
+      if (received > lineTotal) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["amountReceived"],
+          message: "Received amount cannot exceed the line total",
+        });
+      }
+    }
+  });
+
+export const saleCreateSchema = z.object({
+  clientId: z.string().min(1, "Patient is required"),
+  notes: optionalText(1000),
+  lines: z.array(saleLineInputSchema).min(1, "Add at least one line"),
+});
+
+export const saleSettleSchema = z.object({
+  saleLineId: z.string().min(1, "Sale line is required"),
+  amount: positiveMoney,
+  settledAt: requiredDate,
+  notes: optionalText(1000),
+});
+
+export type SaleCreateInput = z.infer<typeof saleCreateSchema>;
+export type SaleSettleInput = z.infer<typeof saleSettleSchema>;
+
+// ---------------------------------------------------------------------------
+// Daily work & performance (Phase 4)
+// ---------------------------------------------------------------------------
 // Partial payment tracking
 // ---------------------------------------------------------------------------
 

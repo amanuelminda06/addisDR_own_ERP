@@ -1,0 +1,115 @@
+// AddisDR ERP — Prisma schema (SQLite variant used only for the test suite).
+// Mirrors the sales-related models of schema.prisma.
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../node_modules/@prisma/client-sqlite"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum SaleStatus {
+  CONFIRMED
+  VOIDED
+}
+
+enum SaleLineStatus {
+  UNPAID
+  PARTIAL
+  PAID
+}
+
+enum AuditAction {
+  CREATE
+  UPDATE
+  DELETE
+}
+
+model User {
+  id         String   @id @default(cuid())
+  username   String   @unique
+  email      String   @unique
+  passwordHash String
+  name       String
+  saleSettlements SaleSettlement[]
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+model Client {
+  id        String   @id @default(cuid())
+  name      String
+  sales     Sale[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Sale {
+  id        String      @id @default(cuid())
+  clientId  String?
+  client    Client?     @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  status    SaleStatus  @default(CONFIRMED)
+  total     Decimal     @default(0)
+  notes     String?
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  lines SaleLine[]
+
+  @@index([clientId])
+  @@index([status])
+}
+
+model SaleLine {
+  id            String         @id @default(cuid())
+  saleId        String
+  sale          Sale           @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  item          String
+  quantity      Int            @default(1)
+  unitPrice     Decimal        @default(0)
+  total         Decimal        @default(0)
+  amountReceived Decimal        @default(0)
+  balance       Decimal        @default(0)
+  status        SaleLineStatus @default(PAID)
+  settledAt     DateTime?
+  notes         String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  settlements SaleSettlement[]
+
+  @@index([saleId])
+  @@index([status])
+}
+
+model SaleSettlement {
+  id         String   @id @default(cuid())
+  saleLineId String
+  saleLine   SaleLine @relation(fields: [saleLineId], references: [id], onDelete: Cascade)
+  amount     Decimal
+  settledAt  DateTime
+  userId     String
+  user       User     @relation(fields: [userId], references: [id])
+  notes      String?
+  createdAt  DateTime @default(now())
+
+  @@index([saleLineId])
+  @@index([settledAt])
+}
+
+model AuditLog {
+  id         String      @id @default(cuid())
+  entityType String
+  entityId   String
+  action     AuditAction
+  summary    String
+  changes    Json?
+  actorEmail String?
+  createdAt  DateTime    @default(now())
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
